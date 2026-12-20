@@ -1,10 +1,12 @@
 """Post-incident report writer (blameless-postmortem style)."""
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
-REPORT_DIR = Path(__file__).resolve().parents[2] / "reports"
+# Where postmortems are written. Override with AIOPS_REPORTS (the Docker image sets it to /app/reports).
+REPORT_DIR = Path(os.environ.get("AIOPS_REPORTS", Path.cwd() / "reports"))
 
 
 def write_report(inc) -> Path:

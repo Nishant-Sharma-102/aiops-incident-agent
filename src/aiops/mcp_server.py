@@ -21,7 +21,7 @@ from mcp.server.fastmcp import FastMCP
 from aiops.rag import Retriever
 from aiops.simulator import SERVICES, THRESHOLDS, Infra
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("AIOPS_HOME", Path.cwd()))   # runbooks/ and reports/ live here by default
 MAX_REPLICAS = 10
 
 INFRA = Infra(os.environ.get("AIOPS_SCENARIO") or None)

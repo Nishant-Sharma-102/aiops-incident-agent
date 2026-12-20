@@ -14,6 +14,6 @@ RUN pip install .
 RUN useradd --create-home agent && mkdir -p /app/reports && chown -R agent /app
 USER agent
 
-ENV AIOPS_RUNBOOKS=/app/runbooks AIOPS_AUDIT=/app/reports/audit.jsonl
+ENV AIOPS_HOME=/app AIOPS_RUNBOOKS=/app/runbooks AIOPS_REPORTS=/app/reports AIOPS_AUDIT=/app/reports/audit.jsonl
 ENTRYPOINT ["aiops-agent"]
 CMD ["--scenario", "memory_leak"]
