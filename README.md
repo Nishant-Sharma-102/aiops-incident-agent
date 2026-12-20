@@ -8,7 +8,9 @@ An autonomous incident-response agent. It **detects** an unhealthy service, **in
 
 ## How it works
 
-![Lifecycle](docs/images/2_lifecycle.png)
+![Dashboard](docs/images/2_dashboard.png)
+
+*Illustrative dashboard of the simulated bad-deploy incident: error rate and latency spike after the release, then recover after the agent's rollback.*
 
 | Layer | What | Where |
 |---|---|---|
@@ -57,13 +59,13 @@ aiops-agent --scenario memory_leak --apply --llm
 
 ## Live run
 
-![Live run](docs/images/3_live_run.png)
+![Live run](docs/images/4_terminal_audit_report.png)
+
+The terminal output, audit entry and incident report above are from a real run; the test list is the real `pytest -v` output.
 
 Each run also writes `reports/incident_<scenario>_<timestamp>.md` (timeline of every MCP call) and appends to `reports/audit.jsonl`.
 
 ## Guardrails
-
-![Guardrails](docs/images/4_guardrails.png)
 
 Enforced **in the MCP server**, so no client or LLM can bypass them:
 
@@ -93,6 +95,10 @@ CI (`.github/workflows/ci.yml`) runs the tests, an end-to-end smoke test over al
 - The LLM brain is unit-tested with a scripted client in CI. It is not exercised against the live API in CI.
 
 ## Roadmap
+
+![Incident thread concept](docs/images/3_incident_thread.png)
+
+*Concept view: chat notifications are not implemented yet. The content comes from a real agent run.*
 
 - [ ] Real MCP servers for Prometheus / Kubernetes in place of the simulator
 - [ ] Embeddings + vector database for retrieval

@@ -177,6 +177,9 @@ async def run_incident(scenario: str, apply: bool, use_llm: bool, verbose: bool 
                     inc.action = next((s["tool"] for s in inc.steps if s["tool"].startswith(("restart", "rotate", "scale", "rollback"))), "")
             if not inc.resolved and not inc.escalated and apply:
                 inc.escalated = True
+            if not inc.summary and inc.action:
+                outcome = "service recovered" if inc.resolved else ("no change applied (dry-run)" if not apply else "recovery not confirmed")
+                inc.summary = f"{inc.root_cause or 'Incident'} on {inc.service}. Runbook action: {inc.action}. Result: {outcome}."
             if not apply and inc.action:
                 inc.summary = (inc.summary or "") + " (dry-run: no changes were applied)"
 
