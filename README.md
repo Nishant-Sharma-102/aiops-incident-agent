@@ -37,8 +37,8 @@ Only the correct action clears a fault. A wrong action leaves symptoms in place.
 ## Quick start
 
 ```bash
-git clone https://github.com/Nishant-Sharma-102/agentic-lead-intelligence.git
-cd agentic-lead-intelligence
+git clone https://github.com/Nishant-Sharma-102/aiops-incident-agent.git
+cd aiops-incident-agent
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
