@@ -1,7 +1,9 @@
 services:
-  leadgen:
+  agent:
     build: .
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     volumes:
-      - ./output:/app/output
-      - ./cache:/app/cache
+      - ./reports:/app/reports
+    # docker compose run --rm agent --scenario all --apply

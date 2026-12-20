@@ -1,112 +1,107 @@
-# 🤖 Agentic AI Lead Intelligence Pipeline
+# 🚨 AIOps Incident Agent: MCP + RAG + Agentic AI
 
-> My first **AIOps** project: a multi-agent pipeline that discovers businesses across
-> **20 countries and 22 niches**, verifies who has no official website, checks for active
-> advertising, scores each lead and produces export-ready reports — automatically.
+An autonomous incident-response agent. It **detects** an unhealthy service, **investigates** it through
+**MCP** tools, **retrieves** the right runbook with **RAG**, **remediates** behind server-side guardrails,
+**verifies** recovery independently and writes a blameless postmortem.
 
 ![Architecture](docs/images/1_architecture.png)
 
-## Why this exists
+## How it works
 
-Checking by hand whether a business has an official website, and whether it is actively
-advertising, takes hours per market. This project automates it using specialised agents
-that work **only from real API data** — never from a language model's memory — so no
-business names, phone numbers or ad links are ever invented.
+![Lifecycle](docs/images/2_lifecycle.png)
 
-## The agents
+| Layer | What | Where |
+|---|---|---|
+| **Agentic loop** | detect → investigate → retrieve → act → verify → report | `src/aiops/agent.py` |
+| **RAG** | Runbook knowledge base + TF-IDF/cosine retriever, with a confidence gate | `runbooks/`, `src/aiops/rag.py` |
+| **MCP server** | 5 read tools + 4 guarded remediation tools over stdio ([official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)) | `src/aiops/mcp_server.py` |
+| **Infra simulator** | 4 services, 5 realistic fault scenarios, no real infrastructure touched | `src/aiops/simulator.py` |
 
-| # | Agent | Responsibility | Code |
-|---|---|---|---|
-| 1 | **Discovery** | Finds businesses per country/niche (Google Places, Yelp) | `sources/google_places.py`, `sources/yelp.py` |
-| 2 | **Verification** | Confirms the business has no official website; merges and dedupes sources | `merge.py` |
-| 3 | **Evidence** | Looks for active ads in the Meta Ad Library | `sources/meta_ads.py` |
-| 4 | **Scoring** | Ranks leads by priority | `scoring.py` |
-| 5 | **Reporting** | Exports XLSX, CSV and a Markdown summary | `export.py` |
+Two interchangeable **brains** drive the same loop and the same MCP client:
 
-`main.py` orchestrates the whole run.
+- **Runbook brain** (default): deterministic, follows the retrieved runbook. Needs no API key. Used in CI and the demo.
+- **LLM brain** (`--llm`): Claude chooses which MCP tools to call. Needs `ANTHROPIC_API_KEY`.
 
-## Production workflow
+### Scenarios
 
-![Workflow](docs/images/2_workflow.png)
+| Scenario | Fault | Correct remediation |
+|---|---|---|
+| `memory_leak` | JVM heap exhaustion, OOMKilled | `restart_service` |
+| `bad_deploy` | 5xx spike after a release | `rollback_deployment` to the stable release |
+| `db_pool_exhaustion` | pgbouncer pool saturated | `restart_service` |
+| `disk_full` | unrotated logs fill the volume | `rotate_logs` |
+| `traffic_spike` | CPU saturated, fixed replicas | `scale_service` |
 
-Ingest → cache → merge & dedupe → verify → score → export. Results are cached per
-country/niche so re-runs don't burn API quota, and missing optional keys degrade
-gracefully (the stage is skipped and logged).
-
-## MCP + RAG
-
-![MCP and RAG](docs/images/3_mcp_rag.png)
-
-- **Grounded generation (RAG principle):** agents retrieve real data first (live API
-  results, cached records, reference docs) and only report what was retrieved.
-- **MCP:** the project was built and operated with agents connected to external tools
-  through the Model Context Protocol. <!-- TODO: name the MCP servers/tools you used -->
-
-## Results
-
-![Results](docs/images/4_results.png)
+Only the correct action clears a fault. A wrong action leaves symptoms in place.
 
 ## Quick start
 
 ```bash
 git clone https://github.com/Nishant-Sharma-102/agentic-lead-intelligence.git
 cd agentic-lead-intelligence
-python -m venv .venv && .venv\Scripts\activate      # Windows
-pip install -r requirements.txt
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
 
-cp .env.example .env   # add your own API keys, then export them as env variables
+aiops-agent --scenario bad_deploy              # DRY-RUN: shows what it would do
+aiops-agent --scenario bad_deploy --apply      # executes the remediation
+aiops-agent --scenario all --apply             # all five incidents
+pytest -q                                      # 16 tests
 ```
 
-PowerShell:
-
-```powershell
-$env:GOOGLE_PLACES_API_KEY = "..."
-$env:YELP_API_KEY = "..."        # optional
-$env:META_ACCESS_TOKEN = "..."   # optional
-```
-
-Smoke test first (real API calls cost quota):
+With Claude as the brain:
 
 ```bash
-python main.py --countries "United States" --niches "Restaurants" --max-per-niche 5
+export ANTHROPIC_API_KEY=...        # PowerShell: $env:ANTHROPIC_API_KEY = "..."
+aiops-agent --scenario memory_leak --apply --llm
 ```
 
-Full sweep: `python main.py`. Outputs land in `output/`.
+## Live run
 
-## Run with Docker
+![Live run](docs/images/3_live_run.png)
+
+Each run also writes `reports/incident_<scenario>_<timestamp>.md` (timeline of every MCP call) and appends to `reports/audit.jsonl`.
+
+## Guardrails
+
+![Guardrails](docs/images/4_guardrails.png)
+
+Enforced **in the MCP server**, so no client or LLM can bypass them:
+
+- Mutating tools are **dry-run** unless the run uses `--apply`.
+- Every change needs a **non-empty `reason`**.
+- `scale_service` is **capped at 10 replicas**.
+- Every tool call is written to a **JSONL audit log**.
+
+Enforced **in the agent**:
+
+- **Confidence gate:** a weak runbook match means escalate, don't guess.
+- **Independent verification:** after acting, health is re-checked from scratch. The agent never self-certifies success.
+
+## Docker
 
 ```bash
-docker build -t agentic-lead-intelligence .
-docker run --rm --env-file .env -v "$(pwd)/output:/app/output" -v "$(pwd)/cache:/app/cache" \
-  agentic-lead-intelligence --countries "United States" --niches "Restaurants" --max-per-niche 5
+docker build -t aiops-incident-agent .
+docker run --rm -v "$(pwd)/reports:/app/reports" aiops-incident-agent --scenario all --apply
 ```
 
-Or with Compose: `docker compose run --rm leadgen --max-per-niche 5`
+CI (`.github/workflows/ci.yml`) runs the tests, an end-to-end smoke test over all scenarios, then builds and runs the Docker image.
 
-## AIOps observability
+## Honest scope
 
-Every run writes `output/run_metrics.json` (duration, leads collected, warnings, errors and an
-`ok`/`degraded` status) so schedulers and monitoring tools can alert on failed or degraded runs.
-A GitHub Actions workflow (`.github/workflows/ci.yml`) checks that the code imports and the Docker image builds on every push.
-
-## Responsible use
-
-- Uses official APIs only. Facebook/Instagram pages are **not** scraped.
-- No lead data or API keys are committed to this repo (see `.gitignore`).
-- Respect each API's terms of service and applicable privacy / anti-spam laws
-  (GDPR, CAN-SPAM, etc.) before contacting any business.
+- The infrastructure is **simulated**. The agent loop, RAG, MCP server, guardrails and tests are real.
+- Retrieval is lexical (TF-IDF). The `Retriever` interface is small on purpose, so embeddings plus a vector DB can replace it.
+- The LLM brain is unit-tested with a scripted client in CI. It is not exercised against the live API in CI.
 
 ## Roadmap
 
-- [x] Run metrics (`run_metrics.json`)
-- [ ] Alerting on degraded runs
-- [ ] Scheduled runs
-- [ ] More agents
-- [ ] Dashboard
+- [ ] Real MCP servers for Prometheus / Kubernetes in place of the simulator
+- [ ] Embeddings + vector database for retrieval
+- [ ] Slack human-approval step for risky actions
+- [ ] Alertmanager webhook trigger
 
 ## Tech stack
 
-Python · Google Places API · Yelp Fusion · Meta Ad Library · pandas · openpyxl · MCP · Agentic AI
+Python · MCP (official SDK) · RAG · Anthropic API · Docker · GitHub Actions · pytest
 
 ## License
 

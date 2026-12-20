@@ -1,9 +1,7 @@
 __pycache__/
 *.pyc
-.env
+*.egg-info/
 .venv/
-cache/
-output/
-runs/
-*.xlsx
-*.csv
+.env
+reports/
+.pytest_cache/

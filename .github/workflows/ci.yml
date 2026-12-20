@@ -1,13 +1,21 @@
 name: CI
 on: [push, pull_request]
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - run: python -c "import main, scoring, merge, export"
-      - run: docker build -t agentic-lead-intelligence .
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: End-to-end smoke test (all scenarios, no API key needed)
+        run: aiops-agent --scenario all --apply --quiet
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t aiops-incident-agent .
+      - run: docker run --rm aiops-incident-agent --scenario all --apply --quiet
