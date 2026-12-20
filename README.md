@@ -49,7 +49,7 @@ gracefully (the stage is skipped and logged).
 ## Quick start
 
 ```bash
-git clone https://github.com/<your-username>/agentic-lead-intelligence.git
+git clone https://github.com/Nishant-Sharma-102/agentic-lead-intelligence.git
 cd agentic-lead-intelligence
 python -m venv .venv && .venv\Scripts\activate      # Windows
 pip install -r requirements.txt
@@ -73,6 +73,22 @@ python main.py --countries "United States" --niches "Restaurants" --max-per-nich
 
 Full sweep: `python main.py`. Outputs land in `output/`.
 
+## Run with Docker
+
+```bash
+docker build -t agentic-lead-intelligence .
+docker run --rm --env-file .env -v "$(pwd)/output:/app/output" -v "$(pwd)/cache:/app/cache" \
+  agentic-lead-intelligence --countries "United States" --niches "Restaurants" --max-per-niche 5
+```
+
+Or with Compose: `docker compose run --rm leadgen --max-per-niche 5`
+
+## AIOps observability
+
+Every run writes `output/run_metrics.json` (duration, leads collected, warnings, errors and an
+`ok`/`degraded` status) so schedulers and monitoring tools can alert on failed or degraded runs.
+A GitHub Actions workflow (`.github/workflows/ci.yml`) checks that the code imports and the Docker image builds on every push.
+
 ## Responsible use
 
 - Uses official APIs only. Facebook/Instagram pages are **not** scraped.
@@ -82,7 +98,8 @@ Full sweep: `python main.py`. Outputs land in `output/`.
 
 ## Roadmap
 
-- [ ] Monitoring & alerting
+- [x] Run metrics (`run_metrics.json`)
+- [ ] Alerting on degraded runs
 - [ ] Scheduled runs
 - [ ] More agents
 - [ ] Dashboard

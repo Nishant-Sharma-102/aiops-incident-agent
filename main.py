@@ -24,14 +24,38 @@ import argparse
 import json
 import logging
 import os
+import time
+from datetime import datetime, timezone
 
-from config import TARGET_COUNTRIES, TARGET_NICHES, CACHE_DIR
+from config import TARGET_COUNTRIES, TARGET_NICHES, CACHE_DIR, OUTPUT_DIR
 from sources import google_places, yelp, meta_ads
 from merge import merge_leads, attach_ad_evidence
 from export import export_all
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("leadgen")
+
+
+class _IssueCounter(logging.Handler):
+    """AIOps observability: counts warnings/errors raised anywhere in the run."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.warnings = 0
+        self.errors = 0
+
+    def emit(self, record):
+        if record.levelno >= logging.ERROR:
+            self.errors += 1
+        else:
+            self.warnings += 1
+
+
+def write_run_metrics(path: str, **metrics) -> None:
+    """Write a machine-readable run summary that monitoring/alerting can consume."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(metrics, f, indent=2)
 
 
 def _cache_path(name: str) -> str:
@@ -120,10 +144,26 @@ def main():
     if args.niches:
         niches = [n for n in TARGET_NICHES if n["label"] in args.niches]
 
+    counter = _IssueCounter()
+    logging.getLogger().addHandler(counter)
+    started = time.time()
+
     all_leads = run(countries, niches, args.max_per_niche)
     log.info("Collected %d merged leads total. Exporting...", len(all_leads))
     export_all(all_leads)
-    log.info("Done. See the output/ directory.")
+
+    write_run_metrics(
+        os.path.join(OUTPUT_DIR, "run_metrics.json"),
+        finished_at=datetime.now(timezone.utc).isoformat(),
+        duration_seconds=round(time.time() - started, 1),
+        countries=len(countries),
+        niches=len(niches),
+        leads_collected=len(all_leads),
+        warnings=counter.warnings,
+        errors=counter.errors,
+        status="degraded" if counter.warnings or counter.errors else "ok",
+    )
+    log.info("Done. See the output/ directory (run_metrics.json has the run summary).")
 
 
 if __name__ == "__main__":
